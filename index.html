@@ -1,0 +1,60 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Smart POS Pro</title>
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+body{margin:0;font-family:system-ui;background:#0f172a;color:#e2e8f0}
+header{padding:14px;background:#111827;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+#scanner{height:240px;background:black;position:relative;overflow:hidden}
+#flash{position:absolute;inset:0;background:rgba(0,255,0,.35);display:none}
+.cart{background:#111827;margin-top:-15px;padding:15px;border-radius:20px 20px 0 0;min-height:55vh}
+.item{background:#1f2937;padding:10px;margin:8px 0;border-radius:12px;display:flex;justify-content:space-between;align-items:center}
+button{padding:8px 12px;border:none;border-radius:10px;background:#2563eb;color:white}
+.checkoutBar{position:fixed;bottom:0;width:100%;background:#111827;padding:12px;display:flex;justify-content:space-between;border-top:1px solid #374151}
+#receipt{display:none;padding:20px;background:white;color:black;min-height:100vh}
+.receiptBox{max-width:320px;margin:auto;font-family:monospace}
+.remove{background:#ef4444}
+hr{border:1px dashed #aaa}
+</style>
+</head>
+<body>
+<header>Smart POS Pro<button onclick="resetCart()">Reset</button></header>
+<div id="scanner"><div id="flash"></div></div>
+<div id="mainScreen">
+  <div class="cart" id="cartItems"></div>
+  <div class="checkoutBar"><span id="total">₹0</span><button onclick="openReceipt()">Checkout</button></div>
+</div>
+<div id="receipt">
+  <div class="receiptBox" id="receiptBox"></div>
+  <div id="payment"></div>
+  <button onclick="back()">Back</button>
+  <button onclick="window.print()">Print</button>
+</div>
+<script>
+let cart=JSON.parse(localStorage.getItem('cart')||'[]');
+let products=JSON.parse(localStorage.getItem('products')||'{}');
+let scanner,lastScan=0;
+const beep=new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
+function flashGreen(){flash.style.display='block';setTimeout(()=>flash.style.display='none',150)}
+window.onload=async()=>{render();startScanner()}
+async function startScanner(){scanner=new Html5Qrcode('scanner');const cams=await Html5Qrcode.getCameras();if(!cams.length)return;scanner.start(cams[0].id,{fps:15,qrbox:220,experimentalFeatures:{useBarCodeDetectorIfSupported:true}},onScan)}
+function onScan(code){if(Date.now()-lastScan<800)return;lastScan=Date.now();beep.play();flashGreen();if(products[code])addToCart(products[code]);else{let n=prompt('Product name?');let p=prompt('Price (GST incl)?');if(!n||!p)return;products[code]={code,name:n,price:Number(p)};save();addToCart(products[code])}}
+function addToCart(p){let i=cart.find(x=>x.code===p.code);i?i.qty++:cart.push({...p,qty:1});save();render()}
+function changeQty(c,d){let i=cart.find(x=>x.code===c);if(!i)return;i.qty+=d;if(i.qty<=0)cart=cart.filter(x=>x.code!==c);save();render()}
+function removeItem(c){cart=cart.filter(x=>x.code!==c);save();render()}
+function render(){let h='',t=0;cart.forEach(i=>{t+=i.price*i.qty;h+=`<div class=item><div><b>${i.name}</b><br>₹${i.price}</div><div><button onclick="changeQty('${i.code}',-1)">-</button>${i.qty}<button onclick="changeQty('${i.code}',1)">+</button><button class=remove onclick="removeItem('${i.code}')">✕</button></div></div>`});cartItems.innerHTML=h;total.innerText='₹'+t.toFixed(2)}
+function save(){localStorage.setItem('cart',JSON.stringify(cart));localStorage.setItem('products',JSON.stringify(products))}
+function resetCart(){cart=[];save();render()}
+function calcGST(total){const r=.18;const gst=total-total/(1+r);return{cgst:gst/2,sgst:gst/2}}
+function openReceipt(){let t=0,h='';cart.forEach(i=>{let l=i.price*i.qty;t+=l;h+=`${i.name} x ${i.qty} = ₹${l}<br>`});const g=calcGST(t);mainScreen.style.display='none';receipt.style.display='block';receiptBox.innerHTML=`<h2>🧾 Receipt</h2><hr>${h}<hr>CGST: ₹${g.cgst.toFixed(2)}<br>SGST: ₹${g.sgst.toFixed(2)}<hr><b>Total: ₹${t.toFixed(2)}</b><hr><b>Payment</b><br><button onclick="payCash()">Cash</button> <button onclick="payUPI(${t.toFixed(2)})">UPI</button>`}
+function payCash(){payment.innerHTML='<p>Cash received ✅</p><button onclick="paymentDone()">Payment Done</button>'}
+function payUPI(t){payment.innerHTML='<div id=qrcode></div><button onclick="paymentDone()">Payment Done</button>';new QRCode(qrcode,{text:`upi://pay?amount=${t}`,width:180,height:180})}
+function paymentDone(){alert('Payment successful');cart=[];save();back();render()}
+function back(){mainScreen.style.display='block';receipt.style.display='none';payment.innerHTML=''}
+</script>
+</body>
+</html>
