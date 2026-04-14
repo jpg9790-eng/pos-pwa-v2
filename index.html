@@ -41,7 +41,22 @@ let scanner,lastScan=0;
 const beep=new Audio('https://actions.google.com/sounds/v1/alarms/beep_short.ogg');
 function flashGreen(){flash.style.display='block';setTimeout(()=>flash.style.display='none',150)}
 window.onload=async()=>{render();startScanner()}
-async function startScanner(){scanner=new Html5Qrcode('scanner');const cams=await Html5Qrcode.getCameras();if(!cams.length)return;scanner.start(cams[0].id,{fps:15,qrbox:220,experimentalFeatures:{useBarCodeDetectorIfSupported:true}},onScan)}
+async function startScanner() {
+ scanner = new Html5Qrcode("scanner");
+
+ await scanner.start(
+ { facingMode: { exact: "environment" } }, // ✅ FORCE BACK CAMERA
+ {
+ fps: 15,
+ qrbox: { width: 220, height: 220 },
+ experimentalFeatures: {
+ useBarCodeDetectorIfSupported: true
+ }
+ },
+ onScan,
+ () => {} // ignore scan errors
+ );
+}
 function onScan(code){if(Date.now()-lastScan<800)return;lastScan=Date.now();beep.play();flashGreen();if(products[code])addToCart(products[code]);else{let n=prompt('Product name?');let p=prompt('Price (GST incl)?');if(!n||!p)return;products[code]={code,name:n,price:Number(p)};save();addToCart(products[code])}}
 function addToCart(p){let i=cart.find(x=>x.code===p.code);i?i.qty++:cart.push({...p,qty:1});save();render()}
 function changeQty(c,d){let i=cart.find(x=>x.code===c);if(!i)return;i.qty+=d;if(i.qty<=0)cart=cart.filter(x=>x.code!==c);save();render()}
